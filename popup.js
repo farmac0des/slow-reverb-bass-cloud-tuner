@@ -1,4 +1,4 @@
-// Popup: sliders write settings to storage; levels come from the page via runtime messages.
+// Popup: sliders write settings to storage; levels stream from the page only while popup is open.
 const $ = (id) => document.getElementById(id);
 const fmt = { speed: (v) => Number(v).toFixed(2) + 'x', reverb: (v) => v + '%', bass: (v) => v + '%' };
 const defaults = { speed: 1, reverb: 0, bass: 0 };
@@ -49,20 +49,25 @@ function applyTheme() {
   root.setProperty('--track',  c(hsl2rgb(t.h, t.s * 0.7, dark ? 24 : 78)));
   root.setProperty('--credit', c(hsl2rgb(t.h, t.s * 0.4, dark ? 58 : 46)));
   root.setProperty('--rev-rgb', hsl2rgb(t.h, t.gray ? 0 : 100, dark ? 85 : 55).join(','));
+
+  // GPU-accelerated CSS filter directly on the 160x160 canvas (no 10MP offscreen rebaking)
   const gc = $('ghost').style;
-  const rot = `hue-rotate(${t.ghost}deg)`;
+  const rot = t.ghost ? `hue-rotate(${t.ghost}deg)` : '';
   if (dark) {
-    ghostFilter = t.gray ? 'grayscale(1) brightness(1.4)' : rot;
-    gc.mixBlendMode = 'screen'; gc.opacity = 0.38;
+    gc.filter = t.gray ? 'grayscale(1) brightness(1.4)' : (rot || 'none');
+    gc.mixBlendMode = 'screen';
+    gc.opacity = 0.38;
   } else {
-    ghostFilter = t.gray ? 'invert(1) grayscale(1)' : `invert(1) hue-rotate(180deg) ${rot}`;
-    gc.mixBlendMode = 'multiply'; gc.opacity = 0.5;
+    gc.filter = t.gray ? 'invert(1) grayscale(1)' : `invert(1) hue-rotate(180deg) ${rot}`.trim();
+    gc.mixBlendMode = 'multiply';
+    gc.opacity = 0.5;
   }
-  bakeGhost();
   document.body.classList.toggle('light', lightMode);
   document.querySelectorAll('.theme-item').forEach((el) => el.classList.toggle('selected', el.dataset.key === themeKey));
 }
+
 let accentNow = [157, 78, 221];
+let lastAccentCss = '', lastBassH = '', lastRev = '', lastBassPx = '';
 const peak = new Array(32).fill(0.2);
 let revNow = 0, bassNow = 0, bassPxNow = 0;
 
@@ -72,43 +77,29 @@ function render(key, value) {
   $(key + '-value').textContent = fmt[key](value);
 }
 
-chrome.runtime.onMessage.addListener((msg) => {
-  if (msg && msg.type === 'ae-level' && Array.isArray(msg.bins)) bins = msg.bins;
-});
-
 const canvas = $('viz');
 const g = canvas.getContext('2d');
 
-// Pixel ghost background: frames come from a sprite sheet; playback rate follows speed.
-// The theme recolour is baked once into an offscreen sheet (no live CSS filter), and frames
-// crossfade into each other so slow speeds stay smooth.
-const GHOST = { cols: 10, n: 94, size: 320, delays: [30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30] };
+// Pixel ghost background: 1600x1600 sprite sheet decoded asynchronously after first paint.
+const GHOST = { cols: 10, n: 94, size: 160, delays: [30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30, 40, 30, 30] };
 const ghostImg = new Image();
-ghostImg.onload = () => bakeGhost();
-ghostImg.src = 'images/ghost.webp';
+ghostImg.decoding = 'async';
+let ghostReady = false;
+
 const gctx = $('ghost').getContext('2d');
 gctx.imageSmoothingEnabled = false;
-let ghostFilter = 'none', ghostSheet = null;
-function bakeGhost() {
-  if (!ghostImg.complete || !ghostImg.naturalWidth) return;
-  const s = document.createElement('canvas');
-  s.width = ghostImg.naturalWidth; s.height = ghostImg.naturalHeight;
-  const c = s.getContext('2d');
-  c.filter = ghostFilter;
-  c.drawImage(ghostImg, 0, 0);
-  ghostSheet = s;
-}
+
 let gFrame = 0, gTime = 0, gLast = 0;
 function drawGhostFrame(i, alpha) {
   const sx = (i % GHOST.cols) * GHOST.size, sy = Math.floor(i / GHOST.cols) * GHOST.size;
   gctx.globalAlpha = alpha;
-  gctx.drawImage(ghostSheet, sx, sy, GHOST.size, GHOST.size, 0, 0, GHOST.size, GHOST.size);
+  gctx.drawImage(ghostImg, sx, sy, GHOST.size, GHOST.size, 0, 0, GHOST.size, GHOST.size);
 }
 function drawGhost(now) {
-  if (!ghostSheet) return;
+  if (!ghostReady) return;
   const dt = gLast ? Math.min(100, now - gLast) : 0;
   gLast = now;
-  gTime += dt * Math.pow(settings.speed, 1.4);   // 0.5x -> ~0.38 rate, 1.5x -> ~1.76 rate
+  gTime += dt * Math.pow(settings.speed, 1.4);
   while (gTime >= GHOST.delays[gFrame]) {
     gTime -= GHOST.delays[gFrame];
     gFrame = (gFrame + 1) % GHOST.n;
@@ -122,7 +113,7 @@ function drawGhost(now) {
 }
 
 function frame(now) {
-  // Bands: fast rise, slow fall. Per-band auto-gain (stronger toward the highs) keeps quiet highs moving.
+  // Bands: fast rise, slow fall. Per-band auto-gain keeps quiet highs moving.
   for (let i = 0; i < 32; i++) {
     const raw = Math.min(1, bins[i] || 0);
     peak[i] = Math.max(peak[i] * 0.997, raw, 0.12);
@@ -136,7 +127,10 @@ function frame(now) {
   accentNow = accentNow.map((v, i) => v + (aT[i] - v) * 0.06);
   const rgb = accentNow.map(Math.round);
   const accent = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
-  root.setProperty('--accent', accent);
+  if (accent !== lastAccentCss) {
+    lastAccentCss = accent;
+    root.setProperty('--accent', accent);
+  }
 
   const W = canvas.width, H = canvas.height;
   g.clearRect(0, 0, W, H);
@@ -189,21 +183,51 @@ function frame(now) {
   // Glows, eased so nothing jumps.
   const mid = shown.slice(8, 17).reduce((a, b) => a + b, 0) / 9;
   bassNow += ((bass * settings.bass / 100) - bassNow) * 0.15;
-  root.setProperty('--bass-h', (bassNow * 100).toFixed(1) + '%');
+  const bassH = (bassNow * 100).toFixed(1) + '%';
+  if (bassH !== lastBassH) { lastBassH = bassH; root.setProperty('--bass-h', bassH); }
 
   const revTarget = settings.reverb / 100 * 0.35 * (0.35 + 0.65 * mid);
   revNow += (revTarget - revNow) * 0.1;
-  root.setProperty('--rev', revNow.toFixed(3));
+  const revCss = revNow.toFixed(3);
+  if (revCss !== lastRev) { lastRev = revCss; root.setProperty('--rev', revCss); }
 
   const pxTarget = settings.bass / 100 * 3;
   bassPxNow += (pxTarget - bassPxNow) * 0.1;
-  root.setProperty('--bass-px', bassPxNow.toFixed(2) + 'px');
+  const bassPxCss = bassPxNow.toFixed(2) + 'px';
+  if (bassPxCss !== lastBassPx) { lastBassPx = bassPxCss; root.setProperty('--bass-px', bassPxCss); }
 
   requestAnimationFrame(frame);
 }
 
+let vizPort = null;
+function pushSettingsToTab() {
+  if (vizPort) {
+    try { vizPort.postMessage({ type: 'ae-settings', settings }); } catch (_) { vizPort = null; }
+  }
+}
+
+function connectVizStream() {
+  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+    const tabId = tabs && tabs[0] && tabs[0].id;
+    if (!tabId) return;
+    try {
+      const port = chrome.tabs.connect(tabId, { name: 'ae-viz' });
+      vizPort = port;
+      pushSettingsToTab();
+      port.onMessage.addListener((msg) => {
+        if (msg && msg.type === 'ae-level' && Array.isArray(msg.bins)) bins = msg.bins;
+      });
+      port.onDisconnect.addListener(() => {
+        if (vizPort === port) vizPort = null;
+        void chrome.runtime.lastError;
+      });
+    } catch (_) {}
+  });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   const panel = $('theme-panel');
+  const frag = document.createDocumentFragment();
   for (const [key, t] of Object.entries(THEMES)) {
     const b = document.createElement('button');
     b.className = 'theme-item';
@@ -214,38 +238,51 @@ document.addEventListener('DOMContentLoaded', () => {
       chrome.storage.local.set({ theme: key });
       panel.classList.remove('open');
     });
-    panel.appendChild(b);
+    frag.appendChild(b);
   }
+  panel.appendChild(frag);
+
   $('theme-btn').addEventListener('click', (e) => { e.stopPropagation(); panel.classList.toggle('open'); });
   document.addEventListener('click', (e) => { if (!panel.contains(e.target)) panel.classList.remove('open'); });
   $('mode-btn').addEventListener('click', () => {
     lightMode = !lightMode; applyTheme();
     chrome.storage.local.set({ light: lightMode });
   });
-  chrome.storage.local.get(['theme', 'light'], (r) => {
+
+  // Single storage read for theme + audio settings
+  chrome.storage.local.get(['theme', 'light', 'speed', 'reverb', 'bass'], (r) => {
     if (r.theme && THEMES[r.theme]) themeKey = r.theme;
     lightMode = !!r.light;
-    applyTheme();
-  });
-
-  chrome.storage.local.get(Object.keys(defaults), (result) => {
     for (const key of Object.keys(defaults)) {
-      render(key, result[key] !== undefined ? result[key] : defaults[key]);
+      render(key, r[key] !== undefined ? r[key] : defaults[key]);
     }
+    accentNow = targetAccent(settings.speed);
+    applyTheme();
   });
 
   for (const key of Object.keys(defaults)) {
     $(key + '-slider').addEventListener('input', (e) => {
       const value = key === 'speed' ? parseFloat(e.target.value) : parseInt(e.target.value, 10);
       render(key, value);
+      pushSettingsToTab();
       chrome.storage.local.set({ [key]: value });
     });
   }
 
   $('reset-btn').addEventListener('click', () => {
     for (const key of Object.keys(defaults)) render(key, defaults[key]);
+    pushSettingsToTab();
     chrome.storage.local.set(defaults);
   });
 
+  connectVizStream();
   requestAnimationFrame(frame);
+
+  // Start decoding ghost sprite sheet after the popup UI has painted
+  requestAnimationFrame(() => {
+    ghostImg.src = 'images/ghost.webp';
+    ghostImg.decode().then(() => { ghostReady = true; }).catch(() => {
+      ghostImg.onload = () => { ghostReady = true; };
+    });
+  });
 });

@@ -123,6 +123,14 @@
     }
   }
 
+  if (AC.prototype && AC.prototype.createMediaElementSource) {
+    const origCreateMES = AC.prototype.createMediaElementSource;
+    AC.prototype.createMediaElementSource = function (el, ...rest) {
+      track(el);
+      return origCreateMES.call(this, el, ...rest);
+    };
+  }
+
   const origPlay = HTMLMediaElement.prototype.play;
   HTMLMediaElement.prototype.play = function (...args) {
     track(this);
@@ -138,9 +146,10 @@
   // Live levels: 32 log-spaced bands, 0..1, sent to the extension about 20 times a second.
   // Float dB data is used (byte data hides quiet highs). Highs get a small tilt boost
   // because music energy above ~12 kHz is naturally much lower.
+  let vizActive = false;
   const floatBuf = new Float32Array(512);
   setInterval(() => {
-    if (!chainList.size) return;
+    if (!vizActive || !chainList.size) return;
     const bins = new Array(32).fill(0);
     chainList.forEach((ch) => {
       ch.analyser.getFloatFrequencyData(floatBuf);
@@ -157,8 +166,12 @@
     window.postMessage({ source: 'ae-level', bins: bins.map((v) => Math.round(v * 1000) / 1000) }, '*');
   }, 50);
 
+  window.postMessage({ source: 'ae-ready' }, '*');
+
   window.addEventListener('message', (e) => {
-    if (e.source !== window || !e.data || e.data.source !== 'ae-bridge') return;
+    if (e.source !== window || !e.data) return;
+    if (e.data.source === 'ae-viz-toggle') { vizActive = !!e.data.active; return; }
+    if (e.data.source !== 'ae-bridge') return;
     const s = e.data.settings || {};
     if (typeof s.speed === 'number') state.speed = s.speed;
     if (typeof s.reverb === 'number') state.reverb = s.reverb;
