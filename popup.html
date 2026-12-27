@@ -8,9 +8,19 @@
 </head>
 <body>
     <div class="container">
+        <canvas id="ghost" width="320" height="320"></canvas>
         <div class="fx fx-reverb"></div>
         <div class="fx fx-bass"></div>
         <div class="fx fx-bass-bar" id="bass-bar"></div>
+
+        <button id="mode-btn" class="icon-btn" title="Dark / Light" aria-label="Dark / Light">
+            <svg class="i-moon" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M21 14.5A9 9 0 0 1 9.5 3a9 9 0 1 0 11.5 11.5z"/></svg>
+            <svg class="i-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>
+        </button>
+        <button id="theme-btn" class="icon-btn" title="Themes" aria-label="Themes">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="7" cy="7" r="3.2"/><circle cx="17" cy="7" r="3.2"/><circle cx="7" cy="17" r="3.2"/><circle cx="17" cy="17" r="3.2"/></svg>
+        </button>
+        <div id="theme-panel"></div>
 
         <h1>Audio Enhancer</h1>
         <canvas id="viz" width="560" height="120"></canvas>

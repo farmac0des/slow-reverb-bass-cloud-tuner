@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Slow, Reverb & Bass Cloud Tuner",
-  "version": "1.2.2",
+  "version": "1.5.0",
   "description": "Adjust speed, reverb and bass for audio playing in your browser. Not affiliated with SoundCloud.",
   "permissions": [
     "storage"
