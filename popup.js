@@ -1,7 +1,26 @@
 // Popup: sliders write settings to storage; levels stream from the page only while popup is open.
 const $ = (id) => document.getElementById(id);
-const fmt = { speed: (v) => Number(v).toFixed(2) + 'x', reverb: (v) => v + '%', bass: (v) => v + '%' };
-const defaults = { speed: 1, reverb: 0, bass: 0 };
+const fmt = {
+  speed: (v) => Number(v).toFixed(2) + 'x',
+  reverb: (v) => v + '%',
+  reverbDecay: (v) => Number(v).toFixed(1) + 's',
+  reverbPreDelay: (v) => v + 'ms',
+  reverbTone: (v) => v + 'Hz',
+  bass: (v) => v + '%',
+  bassFreq: (v) => v + 'Hz',
+  bassPunch: (v) => v + '%'
+};
+const defaults = {
+  speed: 1,
+  reverb: 0,
+  reverbDecay: 1.0,
+  reverbPreDelay: 20,
+  reverbTone: 3800,
+  bass: 0,
+  bassFreq: 110,
+  bassPunch: 45
+};
+const FLOAT_KEYS = new Set(['speed', 'reverbDecay']);
 let settings = { ...defaults };
 let bins = new Array(32).fill(0);
 let shown = new Array(32).fill(0);
@@ -73,8 +92,10 @@ let revNow = 0, bassNow = 0, bassPxNow = 0;
 
 function render(key, value) {
   settings[key] = value;
-  $(key + '-slider').value = value;
-  $(key + '-value').textContent = fmt[key](value);
+  const slider = $(key + '-slider');
+  const label = $(key + '-value');
+  if (slider) slider.value = value;
+  if (label) label.textContent = fmt[key](value);
 }
 
 const canvas = $('viz');
@@ -225,7 +246,22 @@ function connectVizStream() {
   });
 }
 
+function setupDetailsToggle(btnId, panelId) {
+  const btn = $(btnId);
+  const panel = $(panelId);
+  if (!btn || !panel) return;
+  btn.addEventListener('click', () => {
+    const open = !panel.classList.contains('open');
+    panel.classList.toggle('open', open);
+    btn.classList.toggle('open', open);
+    btn.firstChild.textContent = open ? 'less ' : 'details ';
+  });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
+  setupDetailsToggle('reverb-details-btn', 'reverb-details-panel');
+  setupDetailsToggle('bass-details-btn', 'bass-details-panel');
+
   const panel = $('theme-panel');
   const frag = document.createDocumentFragment();
   for (const [key, t] of Object.entries(THEMES)) {
@@ -250,7 +286,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // Single storage read for theme + audio settings
-  chrome.storage.local.get(['theme', 'light', 'speed', 'reverb', 'bass'], (r) => {
+  chrome.storage.local.get(['theme', 'light', ...Object.keys(defaults)], (r) => {
     if (r.theme && THEMES[r.theme]) themeKey = r.theme;
     lightMode = !!r.light;
     for (const key of Object.keys(defaults)) {
@@ -261,19 +297,33 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   for (const key of Object.keys(defaults)) {
-    $(key + '-slider').addEventListener('input', (e) => {
-      const value = key === 'speed' ? parseFloat(e.target.value) : parseInt(e.target.value, 10);
+    const slider = $(key + '-slider');
+    if (!slider) continue;
+    slider.addEventListener('input', (e) => {
+      const value = FLOAT_KEYS.has(key) ? parseFloat(e.target.value) : parseInt(e.target.value, 10);
       render(key, value);
       pushSettingsToTab();
       chrome.storage.local.set({ [key]: value });
     });
   }
 
-  $('reset-btn').addEventListener('click', () => {
-    for (const key of Object.keys(defaults)) render(key, defaults[key]);
+  const REVERB_DETAIL_KEYS = ['reverbDecay', 'reverbPreDelay', 'reverbTone'];
+  const BASS_DETAIL_KEYS = ['bassFreq', 'bassPunch'];
+
+  function resetKeys(keys) {
+    const patch = {};
+    for (const key of keys) {
+      render(key, defaults[key]);
+      patch[key] = defaults[key];
+    }
     pushSettingsToTab();
-    chrome.storage.local.set(defaults);
-  });
+    chrome.storage.local.set(patch);
+  }
+
+  $('reverb-details-reset').addEventListener('click', () => resetKeys(REVERB_DETAIL_KEYS));
+  $('bass-details-reset').addEventListener('click', () => resetKeys(BASS_DETAIL_KEYS));
+
+  $('reset-btn').addEventListener('click', () => resetKeys(Object.keys(defaults)));
 
   connectVizStream();
   requestAnimationFrame(frame);

@@ -1,6 +1,6 @@
 // Isolated world: settings go to the page; levels stream to the popup only while it is open.
 (function () {
-  const KEYS = ['speed', 'reverb', 'bass'];
+  const KEYS = ['speed', 'reverb', 'reverbDecay', 'reverbPreDelay', 'reverbTone', 'bass', 'bassFreq', 'bassPunch'];
   const send = (settings) => window.postMessage({ source: 'ae-bridge', settings }, '*');
   const load = () => chrome.storage.local.get(KEYS, send);
   load();

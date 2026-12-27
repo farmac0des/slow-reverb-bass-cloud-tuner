@@ -39,6 +39,33 @@
                 <input type="range" id="reverb-slider" min="0" max="100" step="5" value="0">
                 <span id="reverb-value">0%</span>
             </div>
+            <button type="button" class="details-btn" id="reverb-details-btn">details <span class="chev">▾</span></button>
+            <div class="details-panel" id="reverb-details-panel">
+                <div class="sub-group">
+                    <label for="reverbDecay-slider">Decay / Size</label>
+                    <div class="slider-container">
+                        <input type="range" id="reverbDecay-slider" min="0.4" max="5.0" step="0.1" value="1">
+                        <span id="reverbDecay-value">1.0s</span>
+                    </div>
+                </div>
+                <div class="sub-group">
+                    <label for="reverbPreDelay-slider">Pre-Delay</label>
+                    <div class="slider-container">
+                        <input type="range" id="reverbPreDelay-slider" min="0" max="80" step="5" value="20">
+                        <span id="reverbPreDelay-value">20ms</span>
+                    </div>
+                </div>
+                <div class="sub-group">
+                    <label for="reverbTone-slider">Tail Tone</label>
+                    <div class="slider-container">
+                        <input type="range" id="reverbTone-slider" min="1500" max="8000" step="100" value="3800">
+                        <span id="reverbTone-value">3800Hz</span>
+                    </div>
+                </div>
+                <div class="details-footer">
+                    <button type="button" class="sub-reset-btn" id="reverb-details-reset" title="Reset Reverb details">↺ reset</button>
+                </div>
+            </div>
         </div>
 
         <div class="control-group">
@@ -46,6 +73,26 @@
             <div class="slider-container">
                 <input type="range" id="bass-slider" min="0" max="100" step="5" value="0">
                 <span id="bass-value">0%</span>
+            </div>
+            <button type="button" class="details-btn" id="bass-details-btn">details <span class="chev">▾</span></button>
+            <div class="details-panel" id="bass-details-panel">
+                <div class="sub-group">
+                    <label for="bassFreq-slider">Frequency</label>
+                    <div class="slider-container">
+                        <input type="range" id="bassFreq-slider" min="50" max="300" step="5" value="110">
+                        <span id="bassFreq-value">110Hz</span>
+                    </div>
+                </div>
+                <div class="sub-group">
+                    <label for="bassPunch-slider">Punch</label>
+                    <div class="slider-container">
+                        <input type="range" id="bassPunch-slider" min="0" max="100" step="5" value="45">
+                        <span id="bassPunch-value">45%</span>
+                    </div>
+                </div>
+                <div class="details-footer">
+                    <button type="button" class="sub-reset-btn" id="bass-details-reset" title="Reset Bass Boost details">↺ reset</button>
+                </div>
             </div>
         </div>
 
